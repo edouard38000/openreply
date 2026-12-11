@@ -55,6 +55,14 @@ const {
   mockReleaseWorkspaceDMReservation: vi.fn(),
 }));
 
+const { mockBindPendingNextReel } = vi.hoisted(() => ({
+  mockBindPendingNextReel: vi.fn(),
+}));
+
+vi.mock("@/lib/automation/attach-next-reel", () => ({
+  bindPendingNextReelFromComment: mockBindPendingNextReel,
+}));
+
 vi.mock("@/lib/db/client", () => ({
   prisma: mockPrisma,
 }));

@@ -62,6 +62,22 @@ export async function getRecentMediaComments({
     .slice(0, max);
 }
 
+/**
+ * Read one media item by id. Trial reels never show up in the account's media
+ * list, so this is the only way to learn when one was posted. Returns null on
+ * the Zernio provider, which has no single-media endpoint.
+ */
+export async function getMediaById({
+  context,
+  mediaId,
+}: {
+  context: InstagramContext;
+  mediaId: string;
+}): Promise<meta.InstagramMedia | null> {
+  if (context.provider !== "META") return null;
+  return meta.getMediaById(context.accessToken, mediaId);
+}
+
 export async function getUserMedia({
   context,
   limit = 25,
