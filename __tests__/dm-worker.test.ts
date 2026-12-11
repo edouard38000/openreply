@@ -55,6 +55,14 @@ const {
   mockReleaseWorkspaceDMReservation: vi.fn(),
 }));
 
+const { mockBindPendingNextReel } = vi.hoisted(() => ({
+  mockBindPendingNextReel: vi.fn(),
+}));
+
+vi.mock("@/lib/automation/attach-next-reel", () => ({
+  bindPendingNextReelFromComment: mockBindPendingNextReel,
+}));
+
 vi.mock("@/lib/db/client", () => ({
   prisma: mockPrisma,
 }));
@@ -375,6 +383,23 @@ describe("DM Worker — Full Pipeline", () => {
       },
       data: expect.objectContaining({ status: "SENT" }),
     });
+  });
+
+  it("binds a pending next-reel campaign before matching the comment", async () => {
+    mockPrisma.automation.findMany.mockResolvedValue([]);
+    const processor = getProcessor();
+
+    await processor(createMockJob());
+
+    expect(mockBindPendingNextReel).toHaveBeenCalledWith({
+      instagramAccountId: "ig_456",
+      accountConnectionId: undefined,
+      mediaId: "media_101",
+      originalMediaId: undefined,
+    });
+    expect(mockBindPendingNextReel.mock.invocationCallOrder[0]).toBeLessThan(
+      mockPrisma.automation.findMany.mock.invocationCallOrder[0]
+    );
   });
 
   it("should skip when no automations match the media", async () => {

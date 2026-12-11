@@ -20,6 +20,7 @@ import {
   type ProcessFollowUpJob,
 } from "./client";
 import { prisma } from "@/lib/db/client";
+import { bindPendingNextReelFromComment } from "@/lib/automation/attach-next-reel";
 import {
   MetaApiError,
   RateLimitError,
@@ -287,6 +288,16 @@ async function processComment(job: Job<ProcessCommentJob>): Promise<void> {
     originalMediaId,
   } = job.data;
   const requeueAttempt = job.data.requeueAttempt ?? 0;
+
+  // A comment on a reel no campaign knows yet may be the first sign of the
+  // "next reel" (trial reels never show in the media list): bind it first so
+  // this comment is matched like any other.
+  await bindPendingNextReelFromComment({
+    instagramAccountId,
+    accountConnectionId: job.data.accountConnectionId,
+    mediaId,
+    originalMediaId,
+  });
 
   const automations = await prisma.automation.findMany({
     where: {
