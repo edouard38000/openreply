@@ -25,7 +25,7 @@ import {
   resetNotNewReelCache,
 } from "../lib/automation/attach-next-reel";
 
-const account = { id: "acct_1", instagramId: "ig_1" };
+const account = { id: "acct_1", instagramId: "ig_1", provider: "META" };
 const pendingCampaign = (id: string, createdAt: string) => ({
   id,
   createdAt: new Date(createdAt),
@@ -134,5 +134,38 @@ describe("bindPendingNextReelFromComment", () => {
     mockGetMediaById.mockRejectedValue(new Error("boom"));
     await expect(bindPendingNextReelFromComment(args)).resolves.toBe(0);
     expect(mockPrisma.automation.updateMany).not.toHaveBeenCalled();
+  });
+
+  it("never looks up a comment on an ad of an existing post", async () => {
+    mockPrisma.automation.findMany.mockResolvedValue([
+      pendingCampaign("c1", "2026-12-11T08:00:00Z"),
+    ]);
+    await expect(
+      bindPendingNextReelFromComment({ ...args, originalMediaId: "bound_post" })
+    ).resolves.toBe(0);
+    expect(mockGetMediaById).not.toHaveBeenCalled();
+  });
+
+  it("remembers a failed lookup instead of retrying on every comment", async () => {
+    mockPrisma.automation.findMany.mockResolvedValue([
+      pendingCampaign("c1", "2026-12-11T08:00:00Z"),
+    ]);
+    mockGetMediaById.mockRejectedValue(new Error("rate limited"));
+    await bindPendingNextReelFromComment(args);
+    await bindPendingNextReelFromComment(args);
+    expect(mockGetMediaById).toHaveBeenCalledTimes(1);
+  });
+
+  it("skips Zernio accounts, which have no single-media lookup", async () => {
+    mockPrisma.automation.findMany.mockResolvedValue([
+      { ...pendingCampaign("c1", "2026-12-11T08:00:00Z"), instagramAccount: { ...account, provider: "ZERNIO" } },
+    ]);
+    await expect(bindPendingNextReelFromComment(args)).resolves.toBe(0);
+    expect(mockCreateContext).not.toHaveBeenCalled();
+  });
+
+  it("never throws when the database fails", async () => {
+    mockPrisma.automation.findMany.mockRejectedValue(new Error("db down"));
+    await expect(bindPendingNextReelFromComment(args)).resolves.toBe(0);
   });
 });

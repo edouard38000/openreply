@@ -77,34 +77,46 @@ export async function attachPendingNextReels(): Promise<AttachNextReelResult> {
       );
       if (!nextReel) continue;
 
-      await prisma.automation.update({
-        where: { id: automation.id },
+      // Guarded so a campaign a comment already bound to a trial reel is
+      // not moved to a later reel.
+      const result = await prisma.automation.updateMany({
+        where: { id: automation.id, pendingNextReel: true },
         data: {
           postId: nextReel.id,
           postUrl: nextReel.permalink ?? null,
           pendingNextReel: false,
         },
       });
-      bound += 1;
+      bound += result.count;
     }
   }
 
   return { checked, bound, failedAccounts: failures.length };
 }
 
-// Media ids already looked up and found not to be a new reel, so comments on
-// old posts cost one Graph call per post, not one per comment.
-const NOT_A_NEW_REEL = new Set<string>();
-const NOT_A_NEW_REEL_MAX = 1000;
+// Media ids already looked up and found not to be a new reel (kept for good),
+// or whose lookup failed (kept 10 minutes), so comments on such posts cost
+// one Graph call per post, not one per comment.
+const SKIP_MEDIA = new Map<string, number>();
+const SKIP_MEDIA_MAX = 1000;
+const FAILED_LOOKUP_TTL_MS = 10 * 60 * 1000;
 
-function rememberNotNewReel(mediaId: string) {
-  if (NOT_A_NEW_REEL.size >= NOT_A_NEW_REEL_MAX) NOT_A_NEW_REEL.clear();
-  NOT_A_NEW_REEL.add(mediaId);
+function skipMedia(mediaId: string, ttlMs = Infinity) {
+  if (SKIP_MEDIA.size >= SKIP_MEDIA_MAX) SKIP_MEDIA.clear();
+  SKIP_MEDIA.set(mediaId, Date.now() + ttlMs);
 }
 
-/** Test hook: forget the media ids remembered as not new reels. */
+function isSkipped(mediaId: string) {
+  const until = SKIP_MEDIA.get(mediaId);
+  if (until === undefined) return false;
+  if (until > Date.now()) return true;
+  SKIP_MEDIA.delete(mediaId);
+  return false;
+}
+
+/** Test hook: forget the media ids remembered as skipped. */
 export function resetNotNewReelCache() {
-  NOT_A_NEW_REEL.clear();
+  SKIP_MEDIA.clear();
 }
 
 /**
@@ -120,15 +132,35 @@ export function resetNotNewReelCache() {
  * Returns how many campaigns were bound. Never throws: a failed lookup leaves
  * the campaigns pending, exactly as before.
  */
-export async function bindPendingNextReelFromComment({
+export async function bindPendingNextReelFromComment(args: {
+  instagramAccountId: string;
+  accountConnectionId?: string;
+  mediaId: string;
+  originalMediaId?: string;
+}): Promise<number> {
+  try {
+    return await bindFromComment(args);
+  } catch (error) {
+    console.error("[attach-next-reel] bind from comment failed", args.mediaId, error);
+    return 0;
+  }
+}
+
+async function bindFromComment({
   instagramAccountId,
   accountConnectionId,
   mediaId,
+  originalMediaId,
 }: {
   instagramAccountId: string;
   accountConnectionId?: string;
   mediaId: string;
+  originalMediaId?: string;
 }): Promise<number> {
+  // A comment on an ad of an existing post is never the first sign of a new reel.
+  if (originalMediaId) return 0;
+  if (isSkipped(mediaId)) return 0;
+
   const scope = {
     ...(accountConnectionId ? { instagramAccountId: accountConnectionId } : {}),
     instagramAccount: { instagramId: instagramAccountId },
@@ -140,7 +172,6 @@ export async function bindPendingNextReelFromComment({
     orderBy: { createdAt: "asc" },
   });
   if (pending.length === 0) return 0;
-  if (NOT_A_NEW_REEL.has(mediaId)) return 0;
 
   // A post some campaign is already bound to is a known post, not a new reel.
   const alreadyBound = await prisma.automation.findFirst({
@@ -151,6 +182,8 @@ export async function bindPendingNextReelFromComment({
 
   const account = pending[0].instagramAccount;
   if (!account || !hasInstagramCredentials(account)) return 0;
+  // Zernio has no single-media endpoint, so there is nothing to look up.
+  if (account.provider === "ZERNIO") return 0;
 
   let media: InstagramMedia | null;
   try {
@@ -158,17 +191,18 @@ export async function bindPendingNextReelFromComment({
     media = await getMediaById({ context, mediaId });
   } catch (error) {
     console.error("[attach-next-reel] media lookup failed", mediaId, error);
+    skipMedia(mediaId, FAILED_LOOKUP_TTL_MS);
     return 0;
   }
   if (!media) return 0;
   const postedAt = new Date(media.timestamp);
   if (!isReel(media) || Number.isNaN(postedAt.getTime())) {
-    rememberNotNewReel(mediaId);
+    skipMedia(mediaId);
     return 0;
   }
   // Older than every pending campaign: it can never become their next reel.
   if (pending.every((automation) => postedAt <= automation.createdAt)) {
-    rememberNotNewReel(mediaId);
+    skipMedia(mediaId);
     return 0;
   }
 

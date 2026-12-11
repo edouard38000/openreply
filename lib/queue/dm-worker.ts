@@ -296,6 +296,7 @@ async function processComment(job: Job<ProcessCommentJob>): Promise<void> {
     instagramAccountId,
     accountConnectionId: job.data.accountConnectionId,
     mediaId,
+    originalMediaId,
   });
 
   const automations = await prisma.automation.findMany({
