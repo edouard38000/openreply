@@ -24,3 +24,33 @@ export function nextReelSinceOnSave(
 ): Date | undefined {
   return willBePending === true && !wasPending ? now : undefined;
 }
+
+export type TriggerScope = "specific" | "any" | "next";
+
+/**
+ * The trigger fields a campaign save sends. An edit of a campaign that was
+ * already set to "next reel" when the form loaded sends none of them: the
+ * campaign may have been bound to its reel since, and resending
+ * pendingNextReel would unbind it and restart its wait.
+ */
+export function triggerFieldsForSave(
+  scope: TriggerScope,
+  loadedScope: TriggerScope | null,
+  postId: string | null,
+  postUrl: string | null
+):
+  | Record<string, never>
+  | {
+      postId: string | null;
+      postUrl: string | null;
+      matchAnyPost: boolean;
+      pendingNextReel: boolean;
+    } {
+  if (scope === "next" && loadedScope === "next") return {};
+  return {
+    postId: scope === "specific" ? postId : null,
+    postUrl: scope === "specific" ? postUrl : null,
+    matchAnyPost: scope === "any",
+    pendingNextReel: scope === "next",
+  };
+}

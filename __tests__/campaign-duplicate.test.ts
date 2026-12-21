@@ -50,6 +50,7 @@ const sourceCampaign = {
   reportShareEnabled: false,
   createdAt: new Date("2026-05-01T00:00:00.000Z"),
   updatedAt: new Date("2026-05-20T00:00:00.000Z"),
+  nextReelSince: new Date("2026-05-10T00:00:00.000Z"),
   trackedLinks: [
     {
       id: "link_1",
@@ -79,6 +80,7 @@ const NOT_COPIED = new Set([
   "reportShareSlug",
   "createdAt",
   "updatedAt",
+  "nextReelSince",
   "trackedLinks",
 ]);
 
@@ -144,6 +146,8 @@ describe("duplicateCampaign", () => {
     // The copy is a new row, so the id and timestamps are left to the database.
     expect(createArgs().data.id).toBeUndefined();
     expect(createArgs().data.createdAt).toBeUndefined();
+    // A next-reel copy waits from its own creation, not the original's switch.
+    expect(createArgs().data.nextReelSince).toBeNull();
   });
 
   it("keeps the copied name within the 100 character limit", () => {
