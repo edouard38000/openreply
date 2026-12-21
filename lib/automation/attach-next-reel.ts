@@ -6,6 +6,7 @@ import {
   getMediaById,
   type InstagramMedia,
 } from "@/lib/instagram/provider";
+import { nextReelCutoff } from "@/lib/automation/next-reel";
 
 function isReel(media: InstagramMedia): boolean {
   return media.media_product_type === "REELS";
@@ -19,7 +20,7 @@ export type AttachNextReelResult = {
 
 /**
  * Bind each pending "next reel" campaign to the earliest reel published after
- * it was created. Kept outside the HTTP route so the long-running worker can
+ * it started waiting (nextReelCutoff). Kept outside the HTTP route so the long-running worker can
  * run the same check on every comment-poll interval.
  */
 export async function attachPendingNextReels(): Promise<AttachNextReelResult> {
@@ -71,10 +72,9 @@ export async function attachPendingNextReels(): Promise<AttachNextReelResult> {
     }
 
     for (const automation of automations) {
-      // The "next" reel = the earliest one posted after the campaign was created.
-      const nextReel = reels.find(
-        (reel) => new Date(reel.timestamp) > automation.createdAt
-      );
+      // The "next" reel = the earliest one posted after the campaign started waiting.
+      const cutoff = nextReelCutoff(automation);
+      const nextReel = reels.find((reel) => new Date(reel.timestamp) > cutoff);
       if (!nextReel) continue;
 
       // Guarded so a campaign a comment already bound to a trial reel is
@@ -121,7 +121,7 @@ export function resetNotNewReelCache() {
 
 /**
  * Bind pending "next reel" campaigns to the post a comment was left on, when
- * that post is a reel published after the campaign was created.
+ * that post is a reel published after the campaign started waiting.
  *
  * Trial reels (shown to non-followers first) never appear in the account's
  * media list, so attachPendingNextReels cannot find them and the campaign
@@ -201,14 +201,14 @@ async function bindFromComment({
     return 0;
   }
   // Older than every pending campaign: it can never become their next reel.
-  if (pending.every((automation) => postedAt <= automation.createdAt)) {
+  if (pending.every((automation) => postedAt <= nextReelCutoff(automation))) {
     skipMedia(mediaId);
     return 0;
   }
 
   let bound = 0;
   for (const automation of pending) {
-    if (postedAt <= automation.createdAt) continue;
+    if (postedAt <= nextReelCutoff(automation)) continue;
     // Guard on pendingNextReel so a concurrent poll that already bound the
     // campaign to another reel is left alone.
     const result = await prisma.automation.updateMany({

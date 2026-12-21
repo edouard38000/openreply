@@ -62,6 +62,9 @@ export async function duplicateCampaign({
       id: undefined,
       createdAt: undefined,
       updatedAt: undefined,
+      // A copy set to next reel waits from its own creation, not from when
+      // the original was switched to next reel.
+      nextReelSince: null,
       name: buildDuplicateName(settings.name),
       isActive: false,
       reportShareSlug: generateReportShareSlug(),

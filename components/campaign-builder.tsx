@@ -24,8 +24,11 @@ import {
   IMPORT_ACCOUNT_KEY,
   type ImportRow,
 } from "@/lib/import-queue";
+import {
+  triggerFieldsForSave,
+  type TriggerScope,
+} from "@/lib/automation/next-reel";
 
-type TriggerScope = "specific" | "any" | "next";
 type MatchMode = "specific" | "any";
 
 interface LoadedCampaign {
@@ -147,6 +150,8 @@ export default function CampaignBuilder({ mode, campaignId }: CampaignBuilderPro
   const [isActive, setIsActive] = useState(true);
 
   const [triggerScope, setTriggerScope] = useState<TriggerScope>("specific");
+  // The trigger the campaign had when the edit form loaded (null when creating).
+  const [loadedScope, setLoadedScope] = useState<TriggerScope | null>(null);
   const [postId, setPostId] = useState<string | null>(null);
   const [postUrl, setPostUrl] = useState<string | null>(null);
   const [postThumb, setPostThumb] = useState<string | null>(null);
@@ -253,9 +258,13 @@ export default function CampaignBuilder({ mode, campaignId }: CampaignBuilderPro
         if (!c) return setNotFound(true);
         setName(c.name);
         setSelectedAccountId(c.instagramAccountId);
-        setTriggerScope(
-          c.matchAnyPost ? "any" : c.pendingNextReel ? "next" : "specific"
-        );
+        const scope: TriggerScope = c.matchAnyPost
+          ? "any"
+          : c.pendingNextReel
+            ? "next"
+            : "specific";
+        setTriggerScope(scope);
+        setLoadedScope(scope);
         setPostId(c.postId);
         setPostUrl(c.postUrl);
         setMatchMode(c.matchAnyWord ? "any" : "specific");
@@ -402,10 +411,12 @@ export default function CampaignBuilder({ mode, campaignId }: CampaignBuilderPro
     const payload = {
       name: name.trim() || `Campaign for @${username}`,
       instagramAccountId: selectedAccountId,
-      postId: triggerScope === "specific" ? postId : null,
-      postUrl: triggerScope === "specific" ? postUrl : null,
-      matchAnyPost: triggerScope === "any",
-      pendingNextReel: triggerScope === "next",
+      ...triggerFieldsForSave(
+        triggerScope,
+        mode === "edit" ? loadedScope : null,
+        postId,
+        postUrl
+      ),
       matchAnyWord: matchMode === "any",
       keywords: matchMode === "any" ? [] : keywords,
       dmTriggerEnabled,

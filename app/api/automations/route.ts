@@ -15,6 +15,7 @@ import {
   syncCampaignLinks,
 } from "@/lib/campaigns/links";
 import { buildReportUrl, generateReportShareSlug } from "@/lib/reports/share";
+import { nextReelSinceOnSave } from "@/lib/automation/next-reel";
 import {
   canManageWorkspace,
   getCurrentWorkspaceContext,
@@ -511,6 +512,13 @@ export async function PATCH(request: NextRequest) {
     automationData.postId = null;
     automationData.postUrl = null;
   }
+  // Switching to "next reel" starts the wait now: a reel posted before this
+  // save, even one posted after the campaign was created, is not its next reel.
+  const nextReelSince = nextReelSinceOnSave(
+    existing.pendingNextReel,
+    automationData.pendingNextReel,
+    new Date()
+  );
   // Keep the public-reply variations list and the legacy single field in sync.
   if (automationData.publicReplyMessages !== undefined) {
     const list = automationData.publicReplyMessages
@@ -530,7 +538,7 @@ export async function PATCH(request: NextRequest) {
   const updated = await prisma.$transaction(async (tx) => {
     const campaign = await tx.automation.update({
       where: { id: automationId },
-      data: automationData,
+      data: { ...automationData, nextReelSince },
     });
 
     await syncCampaignLinks(tx, {
