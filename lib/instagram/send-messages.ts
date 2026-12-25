@@ -103,6 +103,7 @@ export async function sendPrivateReplyWithButton({
   text,
   buttonTitle,
   payload,
+  linkButtons: links = [],
   postId,
 }: {
   context: InstagramContext;
@@ -111,6 +112,7 @@ export async function sendPrivateReplyWithButton({
   text: string;
   buttonTitle: string;
   payload: string;
+  linkButtons?: meta.LinkButton[];
   postId?: string;
 }) {
   if (context.provider === "META")
@@ -120,14 +122,18 @@ export async function sendPrivateReplyWithButton({
       commentId,
       text,
       buttonTitle,
-      payload
+      payload,
+      links
     );
   return sendZernioMessage({
     context,
     commentId,
     postId,
     text: text,
-    buttons: [{ type: "postback", title: buttonTitle.slice(0, 20), payload }],
+    buttons: [
+      { type: "postback", title: buttonTitle.slice(0, 20), payload } as Button,
+      ...linkButtons(links),
+    ].slice(0, 3),
   });
 }
 
@@ -138,6 +144,7 @@ export async function sendDirectMessageWithButton({
   text,
   buttonTitle,
   payload,
+  linkButtons: links = [],
 }: {
   context: InstagramContext;
   instagramAccountId: string;
@@ -145,6 +152,7 @@ export async function sendDirectMessageWithButton({
   text: string;
   buttonTitle: string;
   payload: string;
+  linkButtons?: meta.LinkButton[];
 }) {
   if (context.provider === "META")
     return meta.sendDirectMessageWithButton(
@@ -153,13 +161,17 @@ export async function sendDirectMessageWithButton({
       userId,
       text,
       buttonTitle,
-      payload
+      payload,
+      links
     );
   return sendZernioMessage({
     context,
     recipientId: userId,
     text: text,
-    buttons: [{ type: "postback", title: buttonTitle.slice(0, 20), payload }],
+    buttons: [
+      { type: "postback", title: buttonTitle.slice(0, 20), payload } as Button,
+      ...linkButtons(links),
+    ].slice(0, 3),
   });
 }
 
