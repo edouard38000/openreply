@@ -226,7 +226,8 @@ export async function sendPrivateReplyWithButton(
   commentId: string,
   text: string,
   buttonTitle: string,
-  payload: string
+  payload: string,
+  linkButtons: LinkButton[] = []
 ): Promise<{ recipient_id: string; message_id: string }> {
   const accessToken = tokenOf(auth);
   const response = await fetch(
@@ -246,9 +247,7 @@ export async function sendPrivateReplyWithButton(
               template_type: "button",
               // Button template text is capped at 640 chars by Meta.
               text: text.slice(0, 640),
-              buttons: [
-                { type: "postback", title: buttonTitle.slice(0, 20), payload },
-              ],
+              buttons: postbackWithLinkButtons(buttonTitle, payload, linkButtons),
             },
           },
         },
@@ -270,7 +269,8 @@ export async function sendDirectMessageWithButton(
   userId: string,
   text: string,
   buttonTitle: string,
-  payload: string
+  payload: string,
+  linkButtons: LinkButton[] = []
 ): Promise<{ recipient_id: string; message_id: string }> {
   const accessToken = tokenOf(auth);
   const response = await fetch(
@@ -289,9 +289,7 @@ export async function sendDirectMessageWithButton(
             payload: {
               template_type: "button",
               text: text.slice(0, 640),
-              buttons: [
-                { type: "postback", title: buttonTitle.slice(0, 20), payload },
-              ],
+              buttons: postbackWithLinkButtons(buttonTitle, payload, linkButtons),
             },
           },
         },
@@ -371,6 +369,21 @@ export async function getUserUsername(
 export interface LinkButton {
   title: string;
   url: string;
+}
+
+/**
+ * A postback button followed by optional web_url buttons (e.g. "Go to
+ * profile" beside "I'm following"). Instagram allows 3 buttons in all.
+ */
+export function postbackWithLinkButtons(
+  buttonTitle: string,
+  payload: string,
+  linkButtons: LinkButton[] = []
+) {
+  return [
+    { type: "postback", title: buttonTitle.slice(0, 20), payload },
+    ...toWebUrlButtons(linkButtons),
+  ].slice(0, 3);
 }
 
 function toWebUrlButtons(buttons: LinkButton[]) {

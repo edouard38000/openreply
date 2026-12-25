@@ -165,6 +165,9 @@ import { hashRecipientId } from "@/lib/tracking/server";
 
 const usagePeriodStart = new Date("2026-05-01T00:00:00.000Z");
 
+// The follow prompt's "Go to profile" button (lib/instagram/follow-prompt-buttons.ts).
+const PROFILE_BUTTON = [{ title: "Go to profile", url: "https://www.instagram.com/creator/" }];
+
 const mockAutomation = {
   id: "auto_789",
   workspaceId: "workspace_123",
@@ -186,6 +189,7 @@ const mockAutomation = {
   instagramAccount: {
     id: "ig_account_row_1",
     instagramId: "ig_456",
+    username: "creator",
     accessToken: "encrypted_token_abc",
   },
   workspace: {
@@ -678,7 +682,8 @@ describe("DM Worker — Full Pipeline", () => {
       "comment_555",
       "Follow me first commenter_user, then tap 👇",
       "I'm following ✅",
-      "followcheck:auto_789"
+      "followcheck:auto_789",
+      PROFILE_BUTTON
     );
     expect(mockSendPrivateReplyWithLinkButton).not.toHaveBeenCalled();
     expect(mockSendPrivateReply).not.toHaveBeenCalled();
@@ -752,7 +757,8 @@ describe("DM Worker — Full Pipeline", () => {
       "comment_555",
       "Hey commenter_user, welcome!",
       "Get the link",
-      "followcheck:auto_789:open"
+      "followcheck:auto_789:open",
+      []
     );
     // Follow status is verified on the tap, not at comment time.
     expect(mockGetUserFollowStatus).not.toHaveBeenCalled();
@@ -1549,7 +1555,8 @@ describe("DM Worker — DM keyword trigger", () => {
       "commenter_999",
       expect.any(String),
       "I'm following ✅",
-      "followcheck:auto_789"
+      "followcheck:auto_789",
+      PROFILE_BUTTON
     );
     expect(mockSendDirectMessage).not.toHaveBeenCalled();
   });
@@ -2013,7 +2020,8 @@ describe("DM Worker — follow-gate re-check", () => {
       "commenter_999",
       expect.any(String),
       expect.any(String),
-      "followcheck:auto_789"
+      "followcheck:auto_789",
+      PROFILE_BUTTON
     );
     expect(mockQueueAdd).not.toHaveBeenCalled();
     // Nor is it a rejection: they were never told to follow before this.

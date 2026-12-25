@@ -122,6 +122,14 @@ Copy `.env.example` to `.env` for local work, or set these in Vercel and Railway
 
 `ENCRYPTION_KEY` must be exactly 64 hex characters or the app throws on boot.
 
+Optional, for the follow gate. The message that asks someone to follow has a button that opens your profile, beside the "I'm following" one:
+
+| Variable | Default | What it does |
+| --- | --- | --- |
+| `FOLLOW_PROMPT_PROFILE_BUTTON` | on | Set it to `off` to send only the "I'm following" button. |
+| `FOLLOW_PROMPT_PROFILE_BUTTON_LABEL` | `Go to profile` | The button's text, 20 characters at most. |
+| `FOLLOW_PROMPT_PROFILE_URL` | the connected account's profile | The page the button opens. |
+
 Optional, for tuning the polling reconciler (defaults are fine to start):
 
 | Variable | Default | What it does |
