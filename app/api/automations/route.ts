@@ -494,10 +494,10 @@ export async function PATCH(request: NextRequest) {
   } = parsed.data;
 
   // Moving a campaign to another account: it must be one of this workspace's.
-  if (
+  const movesAccount =
     automationData.instagramAccountId !== undefined &&
-    automationData.instagramAccountId !== existing.instagramAccountId
-  ) {
+    automationData.instagramAccountId !== existing.instagramAccountId;
+  if (movesAccount) {
     const account = await prisma.instagramAccount.findFirst({
       where: { id: automationData.instagramAccountId, workspaceId },
       select: { id: true },
@@ -532,9 +532,11 @@ export async function PATCH(request: NextRequest) {
   }
   // Switching to "next reel" starts the wait now: a reel posted before this
   // save, even one posted after the campaign was created, is not its next reel.
+  // Moving a waiting campaign to another account starts it again: a reel that
+  // account posted before is not its next one either.
   const nextReelSince = nextReelSinceOnSave(
-    existing.pendingNextReel,
-    automationData.pendingNextReel,
+    existing.pendingNextReel && !movesAccount,
+    automationData.pendingNextReel ?? existing.pendingNextReel,
     new Date()
   );
   // Keep the public-reply variations list and the legacy single field in sync.

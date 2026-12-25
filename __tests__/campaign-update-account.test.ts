@@ -77,6 +77,30 @@ describe("PATCH /api/automations", () => {
     });
   });
 
+  it("starts the wait for the next reel again, but only on a move", async () => {
+    mockPrisma.instagramAccount.findFirst.mockResolvedValue({ id: "account_new" });
+    const waiting = {
+      id: "automation_123",
+      workspaceId: "workspace_123",
+      instagramAccountId: "account_old",
+      pendingNextReel: true,
+    };
+    const since = () => mockPrisma.automation.update.mock.lastCall?.[0].data.nextReelSince;
+
+    // Else it takes the first reel the new account posted since it was made.
+    mockPrisma.automation.findFirst.mockResolvedValue(waiting);
+    await PATCH(patchRequest({ instagramAccountId: "account_new" }));
+    expect(since()).toBeInstanceOf(Date);
+
+    await PATCH(patchRequest({ instagramAccountId: "account_old" }));
+    expect(since()).toBeUndefined();
+
+    // A campaign on a post waits for nothing, so there is nothing to start.
+    mockPrisma.automation.findFirst.mockResolvedValue({ ...waiting, pendingNextReel: false });
+    await PATCH(patchRequest({ instagramAccountId: "account_new" }));
+    expect(since()).toBeUndefined();
+  });
+
   it("rejects an account that belongs to another workspace", async () => {
     mockPrisma.instagramAccount.findFirst.mockResolvedValue(null);
 
