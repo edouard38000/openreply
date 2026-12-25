@@ -96,6 +96,7 @@ const createAutomationSchema = z
 const updateAutomationSchema = z.object({
   name: z.string().min(1).max(100).optional(),
   goal: z.string().min(1).max(120).optional().nullable(),
+  instagramAccountId: z.string().min(1).optional(),
   postId: z.string().min(1).optional().nullable(),
   postUrl: z.string().url().optional().nullable(),
   pendingNextReel: z.boolean().optional(),
@@ -495,6 +496,23 @@ export async function PATCH(request: NextRequest) {
     ...automationData
   } = parsed.data;
 
+  // Moving a campaign to another account: it must be one of this workspace's.
+  const movesAccount =
+    automationData.instagramAccountId !== undefined &&
+    automationData.instagramAccountId !== existing.instagramAccountId;
+  if (movesAccount) {
+    const account = await prisma.instagramAccount.findFirst({
+      where: { id: automationData.instagramAccountId, workspaceId },
+      select: { id: true },
+    });
+    if (!account) {
+      return NextResponse.json(
+        { success: false, error: "Instagram account not found" },
+        { status: 404 }
+      );
+    }
+  }
+
   // Keep dependent fields consistent: any-word clears keywords; a disabled
   // opening DM clears its message and button.
   if (automationData.matchAnyWord === true) automationData.keywords = [];
@@ -517,12 +535,17 @@ export async function PATCH(request: NextRequest) {
   }
   // Switching to "next reel" starts the wait now: a reel posted before this
   // save, even one posted after the campaign was created, is not its next reel.
-  // Switching a waiting campaign on starts it a little earlier, so it still
-  // gets a reel that was uploaded just before.
+  // Moving a waiting campaign to another account starts it again, for the same
+  // reason. Switching a waiting campaign on starts it a little earlier, so it
+  // still gets a reel that was uploaded just before.
   const now = new Date();
   const nextReelSince =
-    nextReelSinceOnSave(existing.pendingNextReel, automationData.pendingNextReel, now) ??
-    nextReelSinceOnSwitchOn(existing, automationData.isActive, now);
+    nextReelSinceOnSwitchOn(existing, automationData, now) ??
+    nextReelSinceOnSave(
+      existing.pendingNextReel && !movesAccount,
+      automationData.pendingNextReel ?? existing.pendingNextReel,
+      now
+    );
   // Keep the public-reply variations list and the legacy single field in sync.
   if (automationData.publicReplyMessages !== undefined) {
     const list = automationData.publicReplyMessages

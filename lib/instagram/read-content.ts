@@ -1,4 +1,5 @@
 import * as meta from "@/lib/meta/client";
+import { zernioInstagramId } from "@/lib/zernio/account-id";
 import { zernioRequest } from "@/lib/zernio/client";
 import type { InstagramContext } from "./context";
 
@@ -23,7 +24,7 @@ export async function getRecentMediaComments({
 }): Promise<meta.InstagramComment[]> {
   if (context.provider === "META")
     return meta.getRecentMediaComments(
-      context.accessToken,
+      context,
       mediaId,
       sinceMs,
       max
@@ -75,7 +76,7 @@ export async function getMediaById({
   mediaId: string;
 }): Promise<meta.InstagramMedia | null> {
   if (context.provider !== "META") return null;
-  return meta.getMediaById(context.accessToken, mediaId);
+  return meta.getMediaById(context, mediaId);
 }
 
 export async function getUserMedia({
@@ -86,7 +87,7 @@ export async function getUserMedia({
   limit?: number;
 }): Promise<meta.InstagramMedia[]> {
   if (context.provider === "META")
-    return meta.getUserMedia(context.accessToken, limit);
+    return meta.getUserMedia(context, limit, context.instagramId);
   const result = await zernioRequest<{
     posts: {
       id: string;
@@ -132,7 +133,7 @@ export async function getAllUserMedia({
   max?: number;
 }) {
   return context.provider === "META"
-    ? meta.getAllUserMedia(context.accessToken, max)
+    ? meta.getAllUserMedia(context, max, context.instagramId)
     : getUserMedia({ context, limit: max });
 }
 
@@ -141,7 +142,8 @@ export async function getUserInfo({
 }: {
   context: InstagramContext;
 }): Promise<meta.InstagramUser> {
-  if (context.provider === "META") return meta.getUserInfo(context.accessToken);
+  if (context.provider === "META")
+    return meta.getUserInfo(context, context.instagramId);
   const result = await zernioRequest<{
     accounts: {
       _id: string;
@@ -150,6 +152,7 @@ export async function getUserInfo({
       displayName?: string;
       profilePicture?: string;
       followersCount?: number | null;
+      metadata?: { instagramScopedId?: string } | null;
     }[];
   }>({ apiKey: context.apiKey, path: "/accounts?platform=instagram" });
   const account = result.accounts.find((a) => a._id === context.accountId);
@@ -157,7 +160,7 @@ export async function getUserInfo({
     throw new Error("Connected Instagram account is unavailable in Zernio");
   return {
     id: account.platformUserId,
-    user_id: account.platformUserId,
+    user_id: zernioInstagramId(account),
     username: account.username,
     name: account.displayName,
     profile_picture_url: account.profilePicture,

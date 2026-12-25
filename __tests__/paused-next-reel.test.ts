@@ -232,6 +232,41 @@ describe("a campaign switched on after the upload", () => {
     expect(reelOf("tonight")).toBe("reel_21");
   });
 
+  it("takes that reel when the campaign was only copied after it", async () => {
+    clock("2026-12-20T09:00:00Z");
+    await waiting("yesterday");
+    clock("2026-12-20T18:00:00Z");
+    upload("reel_20");
+    await attachPendingNextReels();
+    clock("2026-12-21T18:00:00Z");
+    upload("reel_21");
+
+    clock("2026-12-21T18:20:00Z");
+    const copy = await duplicateCampaign({
+      automationId: "yesterday",
+      workspaceId: "workspace",
+    });
+    await save(copy!.id, { pendingNextReel: true });
+    clock("2026-12-21T18:30:00Z");
+    await save(copy!.id, { isActive: true });
+    await attachPendingNextReels();
+
+    expect(reelOf(copy!.id)).toBe("reel_21");
+  });
+
+  it("takes that reel when one save sets it to next reel and switches it on", async () => {
+    clock("2026-12-21T18:00:00Z");
+    upload("reel_21");
+    clock("2026-12-21T18:20:00Z");
+    await waiting("tonight", { isActive: false, pendingNextReel: false, postId: "reel_7" });
+
+    clock("2026-12-21T18:30:00Z");
+    await save("tonight", { isActive: true, pendingNextReel: true });
+    await attachPendingNextReels();
+
+    expect(reelOf("tonight")).toBe("reel_21");
+  });
+
   it("takes a trial reel from its next comment, even one commented on before", async () => {
     clock("2026-12-20T09:00:00Z");
     await waiting("tonight", { isActive: false });

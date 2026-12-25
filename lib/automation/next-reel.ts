@@ -32,22 +32,17 @@ const SWITCH_ON_LOOKBACK_MS = 12 * 60 * 60 * 1000;
  * its next reel, otherwise undefined (leave the column as it is). Reels posted
  * while it was paused are not its own, except one that just went up: people
  * also switch a campaign on right after the upload. So it looks 12 hours back,
- * but never to before its own wait started.
+ * also when the campaign was only made, copied or set to "next reel" after
+ * that upload.
  */
 export function nextReelSinceOnSwitchOn(
-  campaign: {
-    isActive: boolean;
-    pendingNextReel: boolean;
-    createdAt: Date;
-    nextReelSince?: Date | null;
-  },
-  willBeActive: boolean | undefined,
+  existing: { isActive: boolean; pendingNextReel: boolean },
+  save: { isActive?: boolean; pendingNextReel?: boolean },
   now: Date
 ): Date | undefined {
-  if (!campaign.pendingNextReel || campaign.isActive || !willBeActive) return undefined;
-  const lookback = new Date(now.getTime() - SWITCH_ON_LOOKBACK_MS);
-  const cutoff = nextReelCutoff(campaign);
-  return cutoff > lookback ? cutoff : lookback;
+  const willWait = save.pendingNextReel ?? existing.pendingNextReel;
+  if (!willWait || existing.isActive || !save.isActive) return undefined;
+  return new Date(now.getTime() - SWITCH_ON_LOOKBACK_MS);
 }
 
 export type TriggerScope = "specific" | "any" | "next";
