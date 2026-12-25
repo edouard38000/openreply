@@ -25,6 +25,26 @@ export function nextReelSinceOnSave(
   return willBePending === true && !wasPending ? now : undefined;
 }
 
+const SWITCH_ON_LOOKBACK_MS = 12 * 60 * 60 * 1000;
+
+/**
+ * The nextReelSince to store when a save switches on a campaign that waits for
+ * its next reel, otherwise undefined (leave the column as it is). Reels posted
+ * while it was paused are not its own, except one that just went up: people
+ * also switch a campaign on right after the upload. So it looks 12 hours back,
+ * also when the campaign was only made, copied or set to "next reel" after
+ * that upload.
+ */
+export function nextReelSinceOnSwitchOn(
+  existing: { isActive: boolean; pendingNextReel: boolean },
+  save: { isActive?: boolean; pendingNextReel?: boolean },
+  now: Date
+): Date | undefined {
+  const willWait = save.pendingNextReel ?? existing.pendingNextReel;
+  if (!willWait || existing.isActive || !save.isActive) return undefined;
+  return new Date(now.getTime() - SWITCH_ON_LOOKBACK_MS);
+}
+
 export type TriggerScope = "specific" | "any" | "next";
 
 /**

@@ -2,6 +2,7 @@ import { describe, it, expect } from "vitest";
 import {
   nextReelCutoff,
   nextReelSinceOnSave,
+  nextReelSinceOnSwitchOn,
   triggerFieldsForSave,
 } from "../lib/automation/next-reel";
 
@@ -20,6 +21,43 @@ describe("nextReelSinceOnSave", () => {
     expect(nextReelSinceOnSave(false, undefined, now)).toBeUndefined();
     expect(nextReelSinceOnSave(true, false, now)).toBeUndefined();
     expect(nextReelSinceOnSave(false, false, now)).toBeUndefined();
+  });
+});
+
+describe("nextReelSinceOnSwitchOn", () => {
+  const paused = { isActive: false, pendingNextReel: true };
+  const twelveHoursBack = new Date("2026-12-21T10:00:00Z");
+
+  it("looks 12 hours back when a waiting campaign is switched on", () => {
+    expect(nextReelSinceOnSwitchOn(paused, { isActive: true }, now)).toEqual(twelveHoursBack);
+  });
+
+  it("looks 12 hours back when one save sets it to next reel and switches it on", () => {
+    expect(
+      nextReelSinceOnSwitchOn(
+        { ...paused, pendingNextReel: false },
+        { isActive: true, pendingNextReel: true },
+        now
+      )
+    ).toEqual(twelveHoursBack);
+  });
+
+  it("keeps the wait of a campaign that was already on", () => {
+    // The campaign editor sends isActive with every save.
+    expect(
+      nextReelSinceOnSwitchOn({ ...paused, isActive: true }, { isActive: true }, now)
+    ).toBeUndefined();
+  });
+
+  it("leaves the column alone when the save does not switch a waiting campaign on", () => {
+    expect(nextReelSinceOnSwitchOn(paused, {}, now)).toBeUndefined();
+    expect(nextReelSinceOnSwitchOn(paused, { isActive: false }, now)).toBeUndefined();
+    expect(
+      nextReelSinceOnSwitchOn({ ...paused, pendingNextReel: false }, { isActive: true }, now)
+    ).toBeUndefined();
+    expect(
+      nextReelSinceOnSwitchOn(paused, { isActive: true, pendingNextReel: false }, now)
+    ).toBeUndefined();
   });
 });
 

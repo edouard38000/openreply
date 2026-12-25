@@ -19,13 +19,14 @@ export type AttachNextReelResult = {
 };
 
 /**
- * Bind each pending "next reel" campaign to the earliest reel published after
- * it started waiting (nextReelCutoff). Kept outside the HTTP route so the long-running worker can
- * run the same check on every comment-poll interval.
+ * Bind each active "next reel" campaign to the earliest reel published after
+ * it started waiting (nextReelCutoff). A paused campaign takes no reel. Kept
+ * outside the HTTP route so the long-running worker can run the same check on
+ * every comment-poll interval.
  */
 export async function attachPendingNextReels(): Promise<AttachNextReelResult> {
   const pending = await prisma.automation.findMany({
-    where: { pendingNextReel: true },
+    where: { pendingNextReel: true, isActive: true },
     include: { instagramAccount: true },
   });
 
@@ -71,16 +72,26 @@ export async function attachPendingNextReels(): Promise<AttachNextReelResult> {
       continue;
     }
 
+    // A reel some campaign is already bound to is not another one's next reel.
+    // Read before binding, so campaigns waiting together can share a reel.
+    const taken = await prisma.automation.findMany({
+      where: { instagramAccountId: account.id, postId: { in: reels.map((reel) => reel.id) } },
+      select: { postId: true },
+    });
+    const takenIds = new Set(taken.map((automation) => automation.postId));
+
     for (const automation of automations) {
       // The "next" reel = the earliest one posted after the campaign started waiting.
       const cutoff = nextReelCutoff(automation);
-      const nextReel = reels.find((reel) => new Date(reel.timestamp) > cutoff);
+      const nextReel = reels.find(
+        (reel) => new Date(reel.timestamp) > cutoff && !takenIds.has(reel.id)
+      );
       if (!nextReel) continue;
 
       // Guarded so a campaign a comment already bound to a trial reel is
-      // not moved to a later reel.
+      // not moved to a later reel, and one paused meanwhile takes none.
       const result = await prisma.automation.updateMany({
-        where: { id: automation.id, pendingNextReel: true },
+        where: { id: automation.id, pendingNextReel: true, isActive: true },
         data: {
           postId: nextReel.id,
           postUrl: nextReel.permalink ?? null,
@@ -94,12 +105,15 @@ export async function attachPendingNextReels(): Promise<AttachNextReelResult> {
   return { checked, bound, failedAccounts: failures.length };
 }
 
-// Media ids already looked up and found not to be a new reel (kept for good),
-// or whose lookup failed (kept 10 minutes), so comments on such posts cost
-// one Graph call per post, not one per comment.
+// Media ids already looked up and found not to be a reel (kept for good), or
+// whose lookup failed (kept 10 minutes), so comments on such posts cost one
+// Graph call per post, not one per comment.
 const SKIP_MEDIA = new Map<string, number>();
 const SKIP_MEDIA_MAX = 1000;
 const FAILED_LOOKUP_TTL_MS = 10 * 60 * 1000;
+// Reels already looked up, for the same reason. An older reel is not skipped
+// for good: a campaign switched on later may still take it.
+const SEEN_REELS = new Map<string, InstagramMedia>();
 
 function skipMedia(mediaId: string, ttlMs = Infinity) {
   if (SKIP_MEDIA.size >= SKIP_MEDIA_MAX) SKIP_MEDIA.clear();
@@ -114,13 +128,14 @@ function isSkipped(mediaId: string) {
   return false;
 }
 
-/** Test hook: forget the media ids remembered as skipped. */
+/** Test hook: forget the media already looked up. */
 export function resetNotNewReelCache() {
   SKIP_MEDIA.clear();
+  SEEN_REELS.clear();
 }
 
 /**
- * Bind pending "next reel" campaigns to the post a comment was left on, when
+ * Bind active "next reel" campaigns to the post a comment was left on, when
  * that post is a reel published after the campaign started waiting.
  *
  * Trial reels (shown to non-followers first) never appear in the account's
@@ -167,7 +182,7 @@ async function bindFromComment({
   };
 
   const pending = await prisma.automation.findMany({
-    where: { ...scope, pendingNextReel: true },
+    where: { ...scope, pendingNextReel: true, isActive: true },
     include: { instagramAccount: true },
     orderBy: { createdAt: "asc" },
   });
@@ -188,7 +203,7 @@ async function bindFromComment({
   let media: InstagramMedia | null;
   try {
     const context = await createInstagramContext(account);
-    media = await getMediaById({ context, mediaId });
+    media = SEEN_REELS.get(mediaId) ?? (await getMediaById({ context, mediaId }));
   } catch (error) {
     console.error("[attach-next-reel] media lookup failed", mediaId, error);
     skipMedia(mediaId, FAILED_LOOKUP_TTL_MS);
@@ -200,19 +215,16 @@ async function bindFromComment({
     skipMedia(mediaId);
     return 0;
   }
-  // Older than every pending campaign: it can never become their next reel.
-  if (pending.every((automation) => postedAt <= nextReelCutoff(automation))) {
-    skipMedia(mediaId);
-    return 0;
-  }
+  if (SEEN_REELS.size >= SKIP_MEDIA_MAX) SEEN_REELS.clear();
+  SEEN_REELS.set(mediaId, media);
 
   let bound = 0;
   for (const automation of pending) {
     if (postedAt <= nextReelCutoff(automation)) continue;
-    // Guard on pendingNextReel so a concurrent poll that already bound the
-    // campaign to another reel is left alone.
+    // Guarded so a campaign a concurrent poll already bound to another reel,
+    // or one paused meanwhile, is left alone.
     const result = await prisma.automation.updateMany({
-      where: { id: automation.id, pendingNextReel: true },
+      where: { id: automation.id, pendingNextReel: true, isActive: true },
       data: {
         postId: media.id || mediaId,
         postUrl: media.permalink ?? null,

@@ -61,7 +61,7 @@ describe("bindPendingNextReelFromComment", () => {
 
     await expect(bindPendingNextReelFromComment(args)).resolves.toBe(1);
     expect(mockPrisma.automation.updateMany).toHaveBeenCalledWith({
-      where: { id: "c1", pendingNextReel: true },
+      where: { id: "c1", pendingNextReel: true, isActive: true },
       data: {
         postId: "trial_reel",
         postUrl: "https://www.instagram.com/reel/abc/",

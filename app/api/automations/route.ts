@@ -15,7 +15,10 @@ import {
   syncCampaignLinks,
 } from "@/lib/campaigns/links";
 import { buildReportUrl, generateReportShareSlug } from "@/lib/reports/share";
-import { nextReelSinceOnSave } from "@/lib/automation/next-reel";
+import {
+  nextReelSinceOnSave,
+  nextReelSinceOnSwitchOn,
+} from "@/lib/automation/next-reel";
 import {
   canManageWorkspace,
   getCurrentWorkspaceContext,
@@ -532,13 +535,17 @@ export async function PATCH(request: NextRequest) {
   }
   // Switching to "next reel" starts the wait now: a reel posted before this
   // save, even one posted after the campaign was created, is not its next reel.
-  // Moving a waiting campaign to another account starts it again: a reel that
-  // account posted before is not its next one either.
-  const nextReelSince = nextReelSinceOnSave(
-    existing.pendingNextReel && !movesAccount,
-    automationData.pendingNextReel ?? existing.pendingNextReel,
-    new Date()
-  );
+  // Moving a waiting campaign to another account starts it again, for the same
+  // reason. Switching a waiting campaign on starts it a little earlier, so it
+  // still gets a reel that was uploaded just before.
+  const now = new Date();
+  const nextReelSince =
+    nextReelSinceOnSwitchOn(existing, automationData, now) ??
+    nextReelSinceOnSave(
+      existing.pendingNextReel && !movesAccount,
+      automationData.pendingNextReel ?? existing.pendingNextReel,
+      now
+    );
   // Keep the public-reply variations list and the legacy single field in sync.
   if (automationData.publicReplyMessages !== undefined) {
     const list = automationData.publicReplyMessages
